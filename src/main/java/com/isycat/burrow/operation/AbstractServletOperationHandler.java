@@ -1,5 +1,6 @@
 package com.isycat.burrow.operation;
 
+import com.isycat.burrow.Logger;
 import com.isycat.burrow.error.ClientError;
 import com.isycat.burrow.json.JsonRequest;
 import com.isycat.burrow.json.JsonResponse;
@@ -43,7 +44,11 @@ public abstract class AbstractServletOperationHandler<RequestType extends JsonRe
             throws IllegalAccessException, InstantiationException {
         final RequestType typedRequest = createTypedRequest();
         OperationContext.getPathFields()
-                .ifPresent(typedRequest::putAll);
+                .filter(fields -> !fields.isEmpty())
+                .ifPresent(pathFields -> {
+            Logger.info("Injecting path fields: " + pathFields.toString());
+            typedRequest.putAll(pathFields);
+        });
         final Map<String, String> headers = new HashMap<>();
         final Enumeration headerNames = request.getHeaderNames();
         while (headerNames.hasMoreElements()) {

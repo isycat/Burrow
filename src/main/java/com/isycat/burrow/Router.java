@@ -67,19 +67,16 @@ public abstract class Router extends HttpServlet {
     }
 
     private void handleRequest(final HttpServletRequest request, final HttpServletResponse response) throws Exception {
-        final AbstractServletOperationHandler operationHandler =
-                routeOperation(request.getRequestURI());
-        operationHandler.handleRequest(request, response);
+        routeOperation(request.getRequestURI())
+                .handleRequest(request, response);
         response.addHeader(Headers.REQUEST_ID, OperationContext.getRequestId());
         response.addDateHeader(Headers.DATE, new Date().getTime());
     }
 
     private AbstractServletOperationHandler routeOperation(final String path) {
         final Optional<OperationRoute> operationRoute = findRoute(path);
-        final Map<String, String> pathFields = operationRoute
-                .map(route -> route.getPathFields(path))
-                .orElse(Collections.emptyMap());
-        OperationContext.setPathFields(pathFields);
+        operationRoute.map(route -> route.getPathFields(path))
+                .ifPresent(OperationContext::setPathFields);
         final AbstractServletOperationHandler operationHandler = operationRoute
                 .map(OperationRoute::getNewOperationHandler)
                 .orElse(AbstractServletOperationHandler.NONE);
