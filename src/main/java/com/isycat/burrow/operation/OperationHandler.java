@@ -1,11 +1,13 @@
 package com.isycat.burrow.operation;
 
+import com.google.gson.internal.LinkedTreeMap;
 import com.isycat.burrow.ErrorHandler;
 import com.isycat.burrow.Logger;
 import com.isycat.burrow.error.OperationError;
 import com.isycat.burrow.error.UnknownOperationError;
 import com.isycat.burrow.json.JsonRequest;
 import com.isycat.burrow.json.JsonResponse;
+import com.isycat.burrow.serialization.StrictSerializer;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -27,10 +29,9 @@ public abstract class OperationHandler<RequestType extends JsonRequest, Response
     public final void handleRequest(final HttpServletRequest servletRequest,
                                     final HttpServletResponse servletResponse)
             throws Exception {
-        final RequestType typedRequest = createTypedRequest(servletRequest);
         writeResponse(
                 this.getResponse(
-                        typedRequest,
+                        createTypedRequest(servletRequest),
                         servletRequest,
                         servletResponse),
                 servletResponse);
@@ -47,35 +48,36 @@ public abstract class OperationHandler<RequestType extends JsonRequest, Response
         servletResponse.getWriter().println(response);
     }
 
-    private RequestType createTypedRequest(final HttpServletRequest request)
-            throws IllegalAccessException, InstantiationException {
-        final RequestType typedRequest = createTypedRequest();
-        OperationContext.getPathFields()
-                .filter(fields -> !fields.isEmpty())
-                .ifPresent(pathFields -> {
-            Logger.info("Injecting path fields: " + pathFields.toString());
-            typedRequest.putAll(pathFields);
-        });
+    private RequestType createTypedRequest(final HttpServletRequest request) {
+        final Map<String, Object> requestMap = new LinkedTreeMap<>();
+        requestMap.putAll(OperationContext.getPathFields().orElse(new HashMap<>()));
+        requestMap.put("headers", getRequestHeaders(request));
+        final RequestType typedRequest = StrictSerializer.deserialize(
+                StrictSerializer.serialize(requestMap), getRequestClass());
+        Logger.info("Request generated: " + typedRequest);
+        return typedRequest;
+    }
+
+    private Map<String, String> getRequestHeaders(final HttpServletRequest request) {
         final Map<String, String> headers = new HashMap<>();
         final Enumeration headerNames = request.getHeaderNames();
         while (headerNames.hasMoreElements()) {
             final String headerName = headerNames.nextElement().toString();
             headers.put(headerName, request.getHeader(headerName));
         }
-        typedRequest.with("headers", headers);
-        return typedRequest;
+        return headers;
     }
 
-    private RequestType createTypedRequest() throws IllegalAccessException, InstantiationException {
+    private Class<RequestType> getRequestClass() {
         // This genuinely is necessary to provide generic type passthrough >_<.
-        final ParameterizedType parameterizedType = (ParameterizedType) this.getClass().getGenericSuperclass();
-        final Class<RequestType> requestClass = (Class<RequestType>) parameterizedType.getActualTypeArguments()[0];
-        return requestClass.newInstance();
+        final ParameterizedType parameterizedType =
+                (ParameterizedType) this.getClass().getGenericSuperclass();
+        return (Class<RequestType>) parameterizedType.getActualTypeArguments()[0];
     }
 
     protected abstract ResponseType getResponse(final RequestType request,
-                                          final HttpServletRequest servletRequest,
-                                          final HttpServletResponse servletResponse) throws Exception;
+                                                final HttpServletRequest servletRequest,
+                                                final HttpServletResponse servletResponse) throws Exception;
 
     /**
      * Override to implement your operation's functionality.
